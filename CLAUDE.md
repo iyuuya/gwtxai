@@ -56,13 +56,50 @@ go fmt ./...
 go vet ./...
 ```
 
+## Configuration
+
+`gwtxai` supports configuration via a TOML file located at `~/.config/gwtxai/config.toml`.
+
+### Configuration Setup
+```bash
+# Copy the example configuration file
+cp config.example.toml ~/.config/gwtxai/config.toml
+
+# Edit the configuration file
+$EDITOR ~/.config/gwtxai/config.toml
+```
+
+### Configuration Options
+
+**General Settings** (`[general]`):
+- `default_base_path`: Default base path for new worktrees (empty means use current directory)
+
+**Worktree Settings** (`[worktree]`):
+- `auto_create_branch`: Automatically create a new branch if it doesn't exist (default: true)
+- `default_branch_prefix`: Prefix to use for new branch names (e.g., "feature/")
+
+**Tmux Settings** (`[tmux]`):
+- `auto_create`: Automatically create tmux sessions when adding new worktrees (default: false)
+- `shell`: Shell to use in tmux sessions (empty means use default shell)
+- `detach_on_create`: Create sessions in detached mode (default: true)
+
+**TUI Settings** (`[tui]`):
+- `default_view`: Default view to show in the TUI - "worktrees" or "tmux" (default: "worktrees")
+
+### Configuration Behavior
+- If no config file exists, the application uses sensible defaults
+- Config values override defaults but can be overridden by command-line flags
+- The `--tmux` flag on `add` command takes precedence over `auto_create` config
+
 ## Code Architecture
 
 ### Package Structure
 
 - `main.go`: Entry point using the `main()` → `realMain()` pattern for clean exit code handling
 - `internal/cli/`: Command-line interface implementation
-  - `cli.go`: CLI commands (list, add, remove, prune, tmux, tui)
+  - `cli.go`: CLI commands (list, add, remove, prune, tmux, tui) with config integration
+- `internal/config/`: Configuration management
+  - `config.go`: Config loading/saving with TOML support, defaults, and XDG config directory
 - `internal/git/`: Git integration layer
   - `repository.go`: Repository wrapper using go-git for repository operations
   - `worktree.go`: Worktree manager using native git commands via `os/exec`
@@ -103,6 +140,14 @@ The application uses a `main()` → `realMain()` pattern (main.go:10-32):
 - Lipgloss for terminal styling
 - Supports keyboard navigation and interactive commands
 - Launches by default when no CLI arguments provided
+
+**Configuration System** (internal/config/config.go):
+- Uses TOML format for human-readable configuration (github.com/BurntSushi/toml)
+- Follows XDG Base Directory specification (~/.config/gwtxai/config.toml)
+- Implements graceful fallback: config file → defaults → command-line flags
+- Loads config at CLI initialization, making it available throughout the application
+- Supports both general and feature-specific settings (worktree, tmux, tui)
+- Automatically creates config directory structure when saving config
 
 ### Why Hybrid Approach?
 - go-git excels at repository-level operations (clone, open, read refs)

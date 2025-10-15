@@ -1,0 +1,24 @@
+# Example configuration file for gwtxai
+# Copy this file to ~/.config/gwtxai/config.toml and customize as needed
+
+[general]
+# Default base path for new worktrees (empty means use current directory)
+default_base_path = ""
+
+[worktree]
+# Automatically create a new branch if it doesn't exist
+auto_create_branch = true
+# Prefix to use for new branch names (e.g., "feature/" would create "feature/branch-name")
+default_branch_prefix = ""
+
+[tmux]
+# Automatically create tmux sessions when adding new worktrees
+auto_create = false
+# Shell to use in tmux sessions (empty means use default shell)
+shell = ""
+# Create sessions in detached mode (won't auto-attach)
+detach_on_create = true
+
+[tui]
+# Default view to show in the TUI (worktrees or tmux)
+default_view = "worktrees"

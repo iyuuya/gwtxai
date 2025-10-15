@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/iyuuya/gwtxai/internal/config"
 	"github.com/iyuuya/gwtxai/internal/git"
 	"github.com/iyuuya/gwtxai/internal/tmux"
 	"github.com/iyuuya/gwtxai/internal/tui"
@@ -13,13 +14,20 @@ import (
 
 // CLI handles command-line interface operations
 type CLI struct {
-	repo *git.Repository
-	wm   *git.WorktreeManager
-	tm   *tmux.Manager
+	repo   *git.Repository
+	wm     *git.WorktreeManager
+	tm     *tmux.Manager
+	config *config.Config
 }
 
 // New creates a new CLI instance
 func New() (*CLI, error) {
+	// Load configuration
+	cfg, err := config.Load()
+	if err != nil {
+		return nil, fmt.Errorf("failed to load config: %w", err)
+	}
+
 	// Try to open repository in current directory
 	cwd, err := os.Getwd()
 	if err != nil {
@@ -32,9 +40,10 @@ func New() (*CLI, error) {
 	}
 
 	return &CLI{
-		repo: repo,
-		wm:   git.NewWorktreeManager(repo),
-		tm:   tmux.NewManager(),
+		repo:   repo,
+		wm:     git.NewWorktreeManager(repo),
+		tm:     tmux.NewManager(),
+		config: cfg,
 	}, nil
 }
 
@@ -133,15 +142,17 @@ func (c *CLI) listWorktrees() error {
 func (c *CLI) addWorktree(path, branch string, withTmux bool) error {
 	fmt.Printf("Creating worktree at %s for branch %s...\n", path, branch)
 
-	err := c.wm.Add(path, branch, true)
+	// Use config for auto-create branch setting
+	err := c.wm.Add(path, branch, c.config.Worktree.AutoCreateBranch)
 	if err != nil {
 		return fmt.Errorf("failed to add worktree: %w", err)
 	}
 
 	fmt.Printf("Worktree created successfully at %s\n", path)
 
-	// Create tmux session if requested
-	if withTmux {
+	// Create tmux session if requested via flag or config
+	shouldCreateTmux := withTmux || c.config.Tmux.AutoCreate
+	if shouldCreateTmux {
 		if !c.tm.IsTmuxAvailable() {
 			fmt.Println("Warning: tmux is not available, skipping session creation")
 			return nil
@@ -164,7 +175,8 @@ func (c *CLI) addWorktree(path, branch string, withTmux bool) error {
 			fmt.Printf("Tmux session '%s' already exists\n", sessionName)
 		} else {
 			fmt.Printf("Creating tmux session '%s'...\n", sessionName)
-			if err := c.tm.CreateSession(sessionName, absPath, true); err != nil {
+			// Use config for detach setting
+			if err := c.tm.CreateSession(sessionName, absPath, c.config.Tmux.DetachOnCreate); err != nil {
 				return fmt.Errorf("failed to create tmux session: %w", err)
 			}
 			fmt.Printf("Tmux session created. Attach with: tmux attach -t %s\n", sessionName)
@@ -307,7 +319,8 @@ func (c *CLI) createTmuxSession(worktreePath string) error {
 
 	fmt.Printf("Creating tmux session '%s' for worktree at %s...\n", sessionName, absPath)
 
-	if err := c.tm.CreateSession(sessionName, absPath, true); err != nil {
+	// Use config for detach setting
+	if err := c.tm.CreateSession(sessionName, absPath, c.config.Tmux.DetachOnCreate); err != nil {
 		return fmt.Errorf("failed to create tmux session: %w", err)
 	}
 

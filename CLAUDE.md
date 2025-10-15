@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`gwtxai` (Git Worktree AI) is a Go CLI application for managing Git worktrees. It provides a user-friendly interface to the `git worktree` feature, combining go-git for repository access with native git commands for worktree operations.
+`gwtxai` (Git Worktree AI) is a Go CLI application for managing Git worktrees with integrated tmux session management. It provides a user-friendly interface to the `git worktree` feature, combining go-git for repository access with native git and tmux commands for worktree and session operations.
 
 ## Commands
 
@@ -21,11 +21,20 @@ go build -o gwtxai
 # Add a new worktree
 ./gwtxai add <path> <branch>
 
+# Add a new worktree with tmux session
+./gwtxai add <path> <branch> --tmux
+
 # Remove a worktree
 ./gwtxai remove <path>
 
 # Prune deleted worktrees
 ./gwtxai prune
+
+# Tmux commands
+./gwtxai tmux list
+./gwtxai tmux create <worktree-path>
+./gwtxai tmux attach <worktree-path>
+./gwtxai tmux kill <worktree-path>
 ```
 
 ### Development
@@ -49,10 +58,12 @@ go vet ./...
 
 - `main.go`: Entry point using the `main()` → `realMain()` pattern for clean exit code handling
 - `internal/cli/`: Command-line interface implementation
-  - `cli.go`: CLI commands (list, add, remove, prune)
+  - `cli.go`: CLI commands (list, add, remove, prune, tmux)
 - `internal/git/`: Git integration layer
   - `repository.go`: Repository wrapper using go-git for repository operations
   - `worktree.go`: Worktree manager using native git commands via `os/exec`
+- `internal/tmux/`: Tmux integration layer
+  - `tmux.go`: Tmux session manager using native tmux commands via `os/exec`
 
 ### Entry Point Pattern
 The application uses a `main()` → `realMain()` pattern (main.go:10-32):
@@ -72,11 +83,18 @@ The application uses a `main()` → `realMain()` pattern (main.go:10-32):
 - Parses porcelain output from `git worktree list --porcelain`
 - Necessary because go-git v5 doesn't provide worktree management APIs
 
+**Tmux Operations** (internal/tmux/tmux.go):
+- Uses native `tmux` commands via `os/exec`
+- Manages sessions, windows, and client operations
+- Automatically detects if running inside tmux to choose appropriate commands
+- Generates session names from worktree paths
+
 ### Why Hybrid Approach?
 - go-git excels at repository-level operations (clone, open, read refs)
 - Git worktree feature is not exposed in go-git's API
-- Using native git commands for worktrees is reliable and well-tested
-- Hybrid approach provides best of both worlds
+- Tmux has no Go library, so native commands are the standard approach
+- Using native commands for worktrees and tmux is reliable and well-tested
+- Hybrid approach provides best of both worlds: Go integration + native reliability
 
 ## Code Style
 

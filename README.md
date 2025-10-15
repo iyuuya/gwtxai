@@ -1,6 +1,6 @@
 # gwtxai - Git Worktree Manager with Tmux Integration
 
-A command-line tool for managing Git worktrees with seamless tmux session integration.
+A command-line tool for managing Git worktrees with seamless tmux session integration and an interactive TUI powered by Bubble Tea.
 
 ## What is Git Worktree?
 
@@ -12,6 +12,13 @@ Git worktrees allow you to have multiple working directories (checkouts) of the 
 - Maintaining separate environments for different features
 
 ## Features
+
+### Interactive TUI
+- Beautiful terminal user interface powered by Bubble Tea
+- Switch between worktree and tmux session views with Tab
+- Delete worktrees/sessions with a single key press
+- Attach to tmux sessions interactively
+- Real-time status updates
 
 ### Worktree Management
 - List all worktrees in a repository
@@ -40,6 +47,24 @@ go build -o gwtxai
 ```
 
 ## Usage
+
+### Interactive TUI (Default)
+
+Simply run `gwtxai` without arguments to launch the interactive TUI:
+
+```bash
+gwtxai
+# or explicitly
+gwtxai tui
+```
+
+**TUI Key Bindings:**
+- `Tab` - Switch between Worktrees and Tmux Sessions views
+- `↑/k` - Move up
+- `↓/j` - Move down
+- `d` - Delete selected worktree or kill selected tmux session
+- `a` - Attach to selected tmux session (tmux view only)
+- `q` - Quit
 
 ### List all worktrees
 

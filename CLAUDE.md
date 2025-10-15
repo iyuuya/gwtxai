@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project Overview
 
-`gwtxai` (Git Worktree AI) is a Go CLI application for managing Git worktrees with integrated tmux session management. It provides a user-friendly interface to the `git worktree` feature, combining go-git for repository access with native git and tmux commands for worktree and session operations.
+`gwtxai` (Git Worktree AI) is a Go CLI application for managing Git worktrees with integrated tmux session management and an interactive TUI powered by Bubble Tea. It provides both command-line and interactive interfaces to the `git worktree` feature, combining go-git for repository access with native git and tmux commands for worktree and session operations.
 
 ## Commands
 
@@ -15,6 +15,10 @@ go build -o gwtxai
 
 ### Run
 ```bash
+# Launch interactive TUI (default)
+./gwtxai
+./gwtxai tui
+
 # List all worktrees
 ./gwtxai list
 
@@ -58,12 +62,15 @@ go vet ./...
 
 - `main.go`: Entry point using the `main()` → `realMain()` pattern for clean exit code handling
 - `internal/cli/`: Command-line interface implementation
-  - `cli.go`: CLI commands (list, add, remove, prune, tmux)
+  - `cli.go`: CLI commands (list, add, remove, prune, tmux, tui)
 - `internal/git/`: Git integration layer
   - `repository.go`: Repository wrapper using go-git for repository operations
   - `worktree.go`: Worktree manager using native git commands via `os/exec`
 - `internal/tmux/`: Tmux integration layer
   - `tmux.go`: Tmux session manager using native tmux commands via `os/exec`
+- `internal/tui/`: Interactive TUI powered by Bubble Tea
+  - `model.go`: Main TUI model with Bubble Tea update loop
+  - `items.go`: List item definitions for worktrees and tmux sessions
 
 ### Entry Point Pattern
 The application uses a `main()` → `realMain()` pattern (main.go:10-32):
@@ -89,10 +96,19 @@ The application uses a `main()` → `realMain()` pattern (main.go:10-32):
 - Automatically detects if running inside tmux to choose appropriate commands
 - Generates session names from worktree paths
 
+**TUI Implementation** (internal/tui/):
+- Built with Bubble Tea (github.com/charmbracelet/bubbletea)
+- Uses Bubble Tea's Model-Update-View architecture
+- List components from Bubbles library for worktree/tmux session display
+- Lipgloss for terminal styling
+- Supports keyboard navigation and interactive commands
+- Launches by default when no CLI arguments provided
+
 ### Why Hybrid Approach?
 - go-git excels at repository-level operations (clone, open, read refs)
 - Git worktree feature is not exposed in go-git's API
 - Tmux has no Go library, so native commands are the standard approach
+- Bubble Tea provides excellent TUI framework with minimal dependencies
 - Using native commands for worktrees and tmux is reliable and well-tested
 - Hybrid approach provides best of both worlds: Go integration + native reliability
 

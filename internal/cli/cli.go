@@ -5,8 +5,10 @@ import (
 	"os"
 	"path/filepath"
 
+	tea "github.com/charmbracelet/bubbletea"
 	"github.com/iyuuya/gwtxai/internal/git"
 	"github.com/iyuuya/gwtxai/internal/tmux"
+	"github.com/iyuuya/gwtxai/internal/tui"
 )
 
 // CLI handles command-line interface operations
@@ -39,11 +41,16 @@ func New() (*CLI, error) {
 // Run executes the CLI with the given arguments
 func (c *CLI) Run(args []string) error {
 	if len(args) < 1 {
-		return c.showUsage()
+		// No arguments - launch TUI
+		return c.runTUI()
 	}
 
 	command := args[0]
 	switch command {
+	case "help", "-h", "--help":
+		return c.showUsage()
+	case "tui":
+		return c.runTUI()
 	case "list":
 		return c.listWorktrees()
 	case "add":
@@ -66,10 +73,23 @@ func (c *CLI) Run(args []string) error {
 	}
 }
 
+func (c *CLI) runTUI() error {
+	m := tui.New(c.wm, c.tm)
+	p := tea.NewProgram(m, tea.WithAltScreen())
+
+	if _, err := p.Run(); err != nil {
+		return fmt.Errorf("failed to run TUI: %w", err)
+	}
+
+	return nil
+}
+
 func (c *CLI) showUsage() error {
 	fmt.Println("gwtxai - Git Worktree Manager with Tmux Integration")
 	fmt.Println()
 	fmt.Println("Usage:")
+	fmt.Println("  gwtxai                             Launch interactive TUI (default)")
+	fmt.Println("  gwtxai tui                         Launch interactive TUI")
 	fmt.Println("  gwtxai list                        List all worktrees")
 	fmt.Println("  gwtxai add <path> <branch> [--tmux] Add a new worktree (optionally with tmux session)")
 	fmt.Println("  gwtxai remove <name>               Remove a worktree")

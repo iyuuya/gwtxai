@@ -33,6 +33,8 @@ type WorktreeConfig struct {
 	// DirectoryFormat is the format for worktree directory names
 	// Supported placeholders: {branch}, {timestamp}
 	DirectoryFormat string `toml:"directory_format"`
+	// DeleteBranchWithWorktree determines whether to delete the branch when removing a worktree
+	DeleteBranchWithWorktree bool `toml:"delete_branch_with_worktree"`
 }
 
 // TmuxConfig holds tmux-specific settings
@@ -58,10 +60,11 @@ func DefaultConfig() *Config {
 			DefaultBasePath: "",
 		},
 		Worktree: WorktreeConfig{
-			AutoCreateBranch:    true,
-			DefaultBranchPrefix: "",
-			BasePath:            "",
-			DirectoryFormat:     "{branch}",
+			AutoCreateBranch:         true,
+			DefaultBranchPrefix:      "",
+			BasePath:                 "",
+			DirectoryFormat:          "{branch}",
+			DeleteBranchWithWorktree: false,
 		},
 		Tmux: TmuxConfig{
 			AutoCreate:     false,

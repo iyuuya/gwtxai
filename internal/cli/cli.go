@@ -189,12 +189,18 @@ func (c *CLI) addWorktree(path, branch string, withTmux bool) error {
 func (c *CLI) removeWorktree(name string) error {
 	fmt.Printf("Removing worktree %s...\n", name)
 
-	err := c.wm.Remove(name, false)
+	// Use config to determine if branch should also be deleted
+	deleteBranch := c.config.Worktree.DeleteBranchWithWorktree
+	err := c.wm.Remove(name, false, deleteBranch)
 	if err != nil {
 		return fmt.Errorf("failed to remove worktree: %w", err)
 	}
 
-	fmt.Println("Worktree removed successfully")
+	if deleteBranch {
+		fmt.Println("Worktree and associated branch removed successfully")
+	} else {
+		fmt.Println("Worktree removed successfully")
+	}
 	return nil
 }
 

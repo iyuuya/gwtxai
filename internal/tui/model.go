@@ -268,9 +268,10 @@ func (m Model) handleDelete() tea.Cmd {
 		}
 	}
 
-	// Delete worktree
+	// Delete worktree (and optionally branch based on config)
 	return func() tea.Msg {
-		if err := m.worktreeManager.Remove(item.path, false); err != nil {
+		deleteBranch := m.config.Worktree.DeleteBranchWithWorktree
+		if err := m.worktreeManager.Remove(item.path, false, deleteBranch); err != nil {
 			return errMsg{err}
 		}
 		return m.loadWorktrees()

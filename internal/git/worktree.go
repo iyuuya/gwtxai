@@ -76,7 +76,46 @@ func (wm *WorktreeManager) Add(path, branch string, createBranch bool) error {
 }
 
 // Remove removes a worktree by path
-func (wm *WorktreeManager) Remove(path string, force bool) error {
+// If deleteBranch is true, also deletes the associated branch (unless it's a protected branch like main/master)
+func (wm *WorktreeManager) Remove(path string, force bool, deleteBranch bool) error {
+	// Get branch name before removing worktree
+	var branchName string
+	if deleteBranch {
+		worktrees, err := wm.List()
+		if err != nil {
+			return fmt.Errorf("failed to list worktrees: %w", err)
+		}
+
+		// Find the worktree with matching path
+		// Use EvalSymlinks to resolve symlinks (e.g., /tmp -> /private/tmp on macOS)
+		absPath, err := filepath.Abs(path)
+		if err != nil {
+			return fmt.Errorf("failed to get absolute path: %w", err)
+		}
+		realPath, err := filepath.EvalSymlinks(absPath)
+		if err != nil {
+			// If EvalSymlinks fails (e.g., path doesn't exist), use absPath
+			realPath = absPath
+		}
+
+		for _, wt := range worktrees {
+			wtAbsPath, err := filepath.Abs(wt.Path)
+			if err != nil {
+				continue
+			}
+			wtRealPath, err := filepath.EvalSymlinks(wtAbsPath)
+			if err != nil {
+				// If EvalSymlinks fails, use wtAbsPath
+				wtRealPath = wtAbsPath
+			}
+			if wtRealPath == realPath && wt.Branch != "" {
+				branchName = wt.Branch
+				break
+			}
+		}
+	}
+
+	// Remove worktree
 	args := []string{"worktree", "remove"}
 	if force {
 		args = append(args, "--force")
@@ -88,6 +127,35 @@ func (wm *WorktreeManager) Remove(path string, force bool) error {
 
 	if output, err := cmd.CombinedOutput(); err != nil {
 		return fmt.Errorf("failed to remove worktree: %w\n%s", err, output)
+	}
+
+	// Delete branch if requested and it's not a protected branch
+	if deleteBranch && branchName != "" {
+		if err := wm.deleteBranchIfSafe(branchName); err != nil {
+			// Log the error but don't fail the operation since worktree was already removed
+			fmt.Fprintf(os.Stderr, "Warning: failed to delete branch %s: %v\n", branchName, err)
+		}
+	}
+
+	return nil
+}
+
+// deleteBranchIfSafe deletes a branch if it's not a protected branch
+func (wm *WorktreeManager) deleteBranchIfSafe(branchName string) error {
+	// Don't delete protected branches
+	protectedBranches := []string{"main", "master", "develop", "development"}
+	for _, protected := range protectedBranches {
+		if branchName == protected {
+			return fmt.Errorf("cannot delete protected branch: %s", branchName)
+		}
+	}
+
+	// Try to delete the branch (force delete to handle unmerged branches)
+	cmd := exec.Command("git", "branch", "-D", branchName)
+	cmd.Dir = wm.repo.path
+
+	if output, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("failed to delete branch: %w\n%s", err, output)
 	}
 
 	return nil

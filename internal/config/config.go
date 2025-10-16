@@ -139,14 +139,40 @@ func (c *Config) SaveTo(path string) error {
 }
 
 // GetConfigPath returns the standard configuration file path
-// (~/.config/gwtxai/config.toml)
+// Checks multiple locations in order:
+// 1. ~/.config/gwtxai/config.toml (XDG standard, cross-platform)
+// 2. Platform-specific config directory (e.g., ~/Library/Application Support/gwtxai/config.toml on macOS)
 func GetConfigPath() (string, error) {
-	// Get user's config directory
+	// Get user's home directory
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return "", fmt.Errorf("failed to get user home directory: %w", err)
+	}
+
+	// First, check XDG location (~/.config/gwtxai/config.toml)
+	// This is the documented location and works cross-platform
+	xdgPath := filepath.Join(home, ".config", "gwtxai", "config.toml")
+	if _, err := os.Stat(xdgPath); err == nil {
+		return xdgPath, nil
+	}
+
+	// Fall back to platform-specific location
+	// (e.g., ~/Library/Application Support/gwtxai/config.toml on macOS)
 	configDir, err := os.UserConfigDir()
 	if err != nil {
 		return "", fmt.Errorf("failed to get user config directory: %w", err)
 	}
+	platformPath := filepath.Join(configDir, "gwtxai", "config.toml")
 
-	// Build config path
-	return filepath.Join(configDir, "gwtxai", "config.toml"), nil
+	// Return platform path (even if it doesn't exist yet, for saving)
+	// But prefer XDG path if it exists
+	if _, err := os.Stat(xdgPath); err == nil {
+		return xdgPath, nil
+	}
+	if _, err := os.Stat(platformPath); err == nil {
+		return platformPath, nil
+	}
+
+	// Neither exists, prefer XDG location for new configs (cross-platform)
+	return xdgPath, nil
 }

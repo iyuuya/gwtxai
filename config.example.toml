@@ -13,9 +13,14 @@ default_branch_prefix = ""
 # Base directory where worktrees will be created (empty means sibling to main repo)
 base_path = ""
 # Format for worktree directory names. Supported placeholders:
+#   {repo} - repository directory name (e.g., "myproject")
 #   {branch} - branch name (with slashes replaced by dashes)
 #   {timestamp} - current timestamp in format YYYYMMDD-HHMMSS
-# Examples: "{branch}", "wt-{branch}", "{branch}-{timestamp}"
+# Examples:
+#   "{branch}" → "feature-foo"
+#   "{repo}.{branch}" → "myproject.feature-foo"
+#   "wt-{branch}" → "wt-feature-foo"
+#   "{branch}-{timestamp}" → "feature-foo-20250117-123456"
 directory_format = "{branch}"
 
 [tmux]

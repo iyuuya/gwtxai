@@ -401,14 +401,17 @@ func (m Model) attachToWorktree(worktreePath string) tea.Cmd {
 
 // generateWorktreePath generates the worktree path based on config settings
 func (m Model) generateWorktreePath(branchName string) (string, error) {
+	// Get current directory and repo name
+	cwd, err := os.Getwd()
+	if err != nil {
+		return "", fmt.Errorf("failed to get current directory: %w", err)
+	}
+	repoName := filepath.Base(cwd)
+
 	// Get base path
 	basePath := m.config.Worktree.BasePath
 	if basePath == "" {
 		// Use parent of current repo
-		cwd, err := os.Getwd()
-		if err != nil {
-			return "", fmt.Errorf("failed to get current directory: %w", err)
-		}
 		basePath = filepath.Dir(cwd)
 	}
 
@@ -432,6 +435,7 @@ func (m Model) generateWorktreePath(branchName string) (string, error) {
 
 	// Replace placeholders
 	dirName := format
+	dirName = strings.ReplaceAll(dirName, "{repo}", repoName)
 	dirName = strings.ReplaceAll(dirName, "{branch}", sanitizedBranch)
 
 	// Add timestamp if requested

@@ -83,7 +83,7 @@ func (c *CLI) Run(args []string) error {
 }
 
 func (c *CLI) runTUI() error {
-	m := tui.New(c.wm, c.tm)
+	m := tui.New(c.wm, c.tm, c.config)
 	p := tea.NewProgram(m, tea.WithAltScreen())
 
 	if _, err := p.Run(); err != nil {

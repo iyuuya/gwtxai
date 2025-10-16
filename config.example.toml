@@ -10,6 +10,13 @@ default_base_path = ""
 auto_create_branch = true
 # Prefix to use for new branch names (e.g., "feature/" would create "feature/branch-name")
 default_branch_prefix = ""
+# Base directory where worktrees will be created (empty means sibling to main repo)
+base_path = ""
+# Format for worktree directory names. Supported placeholders:
+#   {branch} - branch name (with slashes replaced by dashes)
+#   {timestamp} - current timestamp in format YYYYMMDD-HHMMSS
+# Examples: "{branch}", "wt-{branch}", "{branch}-{timestamp}"
+directory_format = "{branch}"
 
 [tmux]
 # Automatically create tmux sessions when adding new worktrees

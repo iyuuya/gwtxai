@@ -28,6 +28,11 @@ type WorktreeConfig struct {
 	AutoCreateBranch bool `toml:"auto_create_branch"`
 	// DefaultBranchPrefix is the prefix to use for new branch names
 	DefaultBranchPrefix string `toml:"default_branch_prefix"`
+	// BasePath is the base directory where worktrees will be created
+	BasePath string `toml:"base_path"`
+	// DirectoryFormat is the format for worktree directory names
+	// Supported placeholders: {branch}, {timestamp}
+	DirectoryFormat string `toml:"directory_format"`
 }
 
 // TmuxConfig holds tmux-specific settings
@@ -55,6 +60,8 @@ func DefaultConfig() *Config {
 		Worktree: WorktreeConfig{
 			AutoCreateBranch:    true,
 			DefaultBranchPrefix: "",
+			BasePath:            "",
+			DirectoryFormat:     "{branch}",
 		},
 		Tmux: TmuxConfig{
 			AutoCreate:     false,

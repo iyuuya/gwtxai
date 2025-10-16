@@ -23,7 +23,6 @@ type ViewMode int
 
 const (
 	ViewWorktrees ViewMode = iota
-	ViewTmux
 	ViewCreateWorktree
 )
 
@@ -32,10 +31,9 @@ type Model struct {
 	worktreeManager *git.WorktreeManager
 	tmuxManager     *tmux.Manager
 	config          *config.Config
-	mode            ViewMode
-	worktreeList    list.Model
-	tmuxList        list.Model
-	branchInput     textinput.Model
+	mode         ViewMode
+	worktreeList list.Model
+	branchInput  textinput.Model
 	width           int
 	height          int
 	keyMap          keyMap
@@ -47,10 +45,8 @@ type keyMap struct {
 	Up     key.Binding
 	Down   key.Binding
 	Enter  key.Binding
-	Tab    key.Binding
 	Delete key.Binding
 	Create key.Binding
-	Attach key.Binding
 	Quit   key.Binding
 	Help   key.Binding
 }
@@ -66,11 +62,7 @@ var defaultKeyMap = keyMap{
 	),
 	Enter: key.NewBinding(
 		key.WithKeys("enter"),
-		key.WithHelp("enter", "select"),
-	),
-	Tab: key.NewBinding(
-		key.WithKeys("tab"),
-		key.WithHelp("tab", "switch view"),
+		key.WithHelp("enter", "attach/create session"),
 	),
 	Delete: key.NewBinding(
 		key.WithKeys("d"),
@@ -78,11 +70,7 @@ var defaultKeyMap = keyMap{
 	),
 	Create: key.NewBinding(
 		key.WithKeys("c"),
-		key.WithHelp("c", "create"),
-	),
-	Attach: key.NewBinding(
-		key.WithKeys("a"),
-		key.WithHelp("a", "attach"),
+		key.WithHelp("c", "create worktree"),
 	),
 	Quit: key.NewBinding(
 		key.WithKeys("q", "ctrl+c"),
@@ -102,12 +90,6 @@ func New(wm *git.WorktreeManager, tm *tmux.Manager, cfg *config.Config) Model {
 	worktreeList.SetShowStatusBar(false)
 	worktreeList.SetFilteringEnabled(false)
 
-	// Create tmux list
-	tmuxList := list.New([]list.Item{}, list.NewDefaultDelegate(), 0, 0)
-	tmuxList.Title = "Tmux Sessions"
-	tmuxList.SetShowStatusBar(false)
-	tmuxList.SetFilteringEnabled(false)
-
 	// Create text input for branch name
 	ti := textinput.New()
 	ti.Placeholder = "feature/my-branch"
@@ -121,7 +103,6 @@ func New(wm *git.WorktreeManager, tm *tmux.Manager, cfg *config.Config) Model {
 		config:          cfg,
 		mode:            ViewWorktrees,
 		worktreeList:    worktreeList,
-		tmuxList:        tmuxList,
 		branchInput:     ti,
 		keyMap:          defaultKeyMap,
 	}
@@ -129,10 +110,7 @@ func New(wm *git.WorktreeManager, tm *tmux.Manager, cfg *config.Config) Model {
 
 // Init initializes the model
 func (m Model) Init() tea.Cmd {
-	return tea.Batch(
-		m.loadWorktrees,
-		m.loadTmuxSessions,
-	)
+	return m.loadWorktrees
 }
 
 // Update handles messages and updates the model
@@ -164,50 +142,29 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case key.Matches(msg, m.keyMap.Quit):
 			return m, tea.Quit
 
-		case key.Matches(msg, m.keyMap.Tab):
-			// Switch between views
-			if m.mode == ViewWorktrees {
-				m.mode = ViewTmux
-			} else {
-				m.mode = ViewWorktrees
-			}
-			return m, nil
-
 		case key.Matches(msg, m.keyMap.Enter):
 			return m, m.handleEnter()
 
 		case key.Matches(msg, m.keyMap.Create):
 			// Enter create mode
-			if m.mode == ViewWorktrees {
-				m.mode = ViewCreateWorktree
-				m.branchInput.SetValue("")
-				m.branchInput.Focus()
-				m.err = nil
-				return m, nil
-			}
+			m.mode = ViewCreateWorktree
+			m.branchInput.SetValue("")
+			m.branchInput.Focus()
+			m.err = nil
+			return m, nil
 
 		case key.Matches(msg, m.keyMap.Delete):
 			return m, m.handleDelete()
-
-		case key.Matches(msg, m.keyMap.Attach):
-			if m.mode == ViewTmux {
-				return m, m.handleAttach()
-			}
 		}
 
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
 		m.worktreeList.SetSize(msg.Width, msg.Height-4)
-		m.tmuxList.SetSize(msg.Width, msg.Height-4)
 		return m, nil
 
 	case worktreesLoadedMsg:
 		m.worktreeList.SetItems(msg.items)
-		return m, nil
-
-	case tmuxSessionsLoadedMsg:
-		m.tmuxList.SetItems(msg.items)
 		return m, nil
 
 	case errMsg:
@@ -215,8 +172,8 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 
 	case reloadMsg:
-		// Reload both worktrees and tmux sessions after returning from tmux
-		return m, tea.Batch(m.loadWorktrees, m.loadTmuxSessions)
+		// Reload worktrees after returning from tmux
+		return m, m.loadWorktrees
 
 	case worktreeCreatedMsg:
 		// Worktree created, now attach to tmux session
@@ -224,13 +181,9 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.attachToWorktree(msg.path)
 	}
 
-	// Update the appropriate list
+	// Update the worktree list
 	var cmd tea.Cmd
-	if m.mode == ViewWorktrees {
-		m.worktreeList, cmd = m.worktreeList.Update(msg)
-	} else {
-		m.tmuxList, cmd = m.tmuxList.Update(msg)
-	}
+	m.worktreeList, cmd = m.worktreeList.Update(msg)
 
 	return m, cmd
 }
@@ -243,7 +196,6 @@ func (m Model) View() string {
 			Render(fmt.Sprintf("Error: %v\n\nPress q to quit", m.err))
 	}
 
-	var content string
 	if m.mode == ViewCreateWorktree {
 		// Create worktree view
 		titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
@@ -256,25 +208,20 @@ func (m Model) View() string {
 		help := helpStyle.Render("\nenter: create • esc: cancel")
 
 		return title + label + input + help
-	} else if m.mode == ViewWorktrees {
-		content = m.worktreeList.View()
-	} else {
-		content = m.tmuxList.View()
 	}
+
+	// Worktree list view
+	content := m.worktreeList.View()
 
 	// Help text
 	helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-	help := helpStyle.Render("\nenter: start session • c: create • tab: switch view • d: delete • a: attach (tmux) • q: quit")
+	help := helpStyle.Render("\nenter: attach/create session • c: create worktree • d: delete • q: quit")
 
 	return content + help
 }
 
 // Message types
 type worktreesLoadedMsg struct {
-	items []list.Item
-}
-
-type tmuxSessionsLoadedMsg struct {
 	items []list.Item
 }
 
@@ -304,141 +251,81 @@ func (m Model) loadWorktrees() tea.Msg {
 	return worktreesLoadedMsg{items}
 }
 
-func (m Model) loadTmuxSessions() tea.Msg {
-	if !m.tmuxManager.IsTmuxAvailable() {
-		return nil
-	}
-
-	sessions, err := m.tmuxManager.ListSessions()
-	if err != nil {
-		return errMsg{err}
-	}
-
-	items := make([]list.Item, len(sessions))
-	for i, s := range sessions {
-		items[i] = tmuxItem{
-			name:     s.Name,
-			path:     s.Path,
-			windows:  s.Windows,
-			attached: s.Attached,
-		}
-	}
-
-	return tmuxSessionsLoadedMsg{items}
-}
-
 func (m Model) handleDelete() tea.Cmd {
-	if m.mode == ViewWorktrees {
-		selected := m.worktreeList.SelectedItem()
-		if selected != nil {
-			if item, ok := selected.(worktreeItem); ok {
-				if item.isMain {
-					return func() tea.Msg {
-						return errMsg{fmt.Errorf("cannot delete main worktree")}
-					}
-				}
-				// Delete worktree
-				return func() tea.Msg {
-					if err := m.worktreeManager.Remove(item.path, false); err != nil {
-						return errMsg{err}
-					}
-					return m.loadWorktrees()
-				}
-			}
-		}
-	} else if m.mode == ViewTmux {
-		selected := m.tmuxList.SelectedItem()
-		if selected != nil {
-			if item, ok := selected.(tmuxItem); ok {
-				// Kill tmux session
-				return func() tea.Msg {
-					if err := m.tmuxManager.KillSession(item.name); err != nil {
-						return errMsg{err}
-					}
-					return m.loadTmuxSessions()
-				}
-			}
-		}
-	}
-	return nil
-}
-
-func (m Model) handleEnter() tea.Cmd {
-	if m.mode == ViewWorktrees {
-		// Handle worktree selection - create/attach tmux session
-		selected := m.worktreeList.SelectedItem()
-		if selected == nil {
-			return nil
-		}
-
-		item, ok := selected.(worktreeItem)
-		if !ok {
-			return nil
-		}
-
-		// Check if tmux is available
-		if !m.tmuxManager.IsTmuxAvailable() {
-			return func() tea.Msg {
-				return errMsg{fmt.Errorf("tmux is not available")}
-			}
-		}
-
-		// Get absolute path
-		absPath, err := filepath.Abs(item.path)
-		if err != nil {
-			return func() tea.Msg {
-				return errMsg{fmt.Errorf("failed to get absolute path: %w", err)}
-			}
-		}
-
-		// Generate session name
-		sessionName := m.tmuxManager.GenerateSessionName(absPath)
-
-		// Check if session exists
-		exists, err := m.tmuxManager.SessionExists(sessionName)
-		if err != nil {
-			return func() tea.Msg {
-				return errMsg{fmt.Errorf("failed to check session: %w", err)}
-			}
-		}
-
-		// Create session if it doesn't exist
-		if !exists {
-			if err := m.tmuxManager.CreateSession(sessionName, absPath, true); err != nil {
-				return func() tea.Msg {
-					return errMsg{fmt.Errorf("failed to create session: %w", err)}
-				}
-			}
-		}
-
-		// Attach to session using tea.ExecProcess
-		c := exec.Command("tmux", "attach-session", "-t", sessionName)
-		return tea.ExecProcess(c, func(err error) tea.Msg {
-			if err != nil {
-				return errMsg{fmt.Errorf("failed to attach to session: %w", err)}
-			}
-			// Return reload message to refresh lists
-			return reloadMsg{}
-		})
-	} else if m.mode == ViewTmux {
-		// For tmux view, same as attach
-		return m.handleAttach()
-	}
-	return nil
-}
-
-func (m Model) handleAttach() tea.Cmd {
-	selected := m.tmuxList.SelectedItem()
+	selected := m.worktreeList.SelectedItem()
 	if selected == nil {
 		return nil
 	}
 
-	item, ok := selected.(tmuxItem)
+	item, ok := selected.(worktreeItem)
 	if !ok {
 		return nil
 	}
 
-	c := exec.Command("tmux", "attach-session", "-t", item.name)
+	if item.isMain {
+		return func() tea.Msg {
+			return errMsg{fmt.Errorf("cannot delete main worktree")}
+		}
+	}
+
+	// Delete worktree
+	return func() tea.Msg {
+		if err := m.worktreeManager.Remove(item.path, false); err != nil {
+			return errMsg{err}
+		}
+		return m.loadWorktrees()
+	}
+}
+
+func (m Model) handleEnter() tea.Cmd {
+	// Handle worktree selection - create/attach tmux session
+	selected := m.worktreeList.SelectedItem()
+	if selected == nil {
+		return nil
+	}
+
+	item, ok := selected.(worktreeItem)
+	if !ok {
+		return nil
+	}
+
+	// Check if tmux is available
+	if !m.tmuxManager.IsTmuxAvailable() {
+		return func() tea.Msg {
+			return errMsg{fmt.Errorf("tmux is not available")}
+		}
+	}
+
+	// Get absolute path
+	absPath, err := filepath.Abs(item.path)
+	if err != nil {
+		return func() tea.Msg {
+			return errMsg{fmt.Errorf("failed to get absolute path: %w", err)}
+		}
+	}
+
+	// Generate session name
+	sessionName := m.tmuxManager.GenerateSessionName(absPath)
+
+	// Check if session exists
+	exists, err := m.tmuxManager.SessionExists(sessionName)
+	if err != nil {
+		return func() tea.Msg {
+			return errMsg{fmt.Errorf("failed to check session: %w", err)}
+		}
+	}
+
+	// Create session if it doesn't exist
+	if !exists {
+		if err := m.tmuxManager.CreateSession(sessionName, absPath, true); err != nil {
+			return func() tea.Msg {
+				return errMsg{fmt.Errorf("failed to create session: %w", err)}
+			}
+		}
+	}
+
+	// Attach to session using tea.ExecProcess
+	c := exec.Command("tmux", "attach-session", "-t", sessionName)
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		if err != nil {
 			return errMsg{fmt.Errorf("failed to attach to session: %w", err)}
@@ -480,7 +367,7 @@ func (m Model) handleCreateWorktree() tea.Cmd {
 func (m Model) attachToWorktree(worktreePath string) tea.Cmd {
 	// Check if tmux is available
 	if !m.tmuxManager.IsTmuxAvailable() {
-		return tea.Batch(m.loadWorktrees, m.loadTmuxSessions)
+		return m.loadWorktrees
 	}
 
 	// Get absolute path

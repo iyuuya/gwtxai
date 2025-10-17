@@ -56,6 +56,21 @@ func (wm *WorktreeManager) Add(path, branch string, createBranch bool) error {
 		return fmt.Errorf("path already exists: %s", absPath)
 	}
 
+	if createBranch && branch != "" {
+		branchRef := fmt.Sprintf("refs/heads/%s", branch)
+		checkCmd := exec.Command("git", "rev-parse", "--verify", "--quiet", branchRef)
+		checkCmd.Dir = wm.repo.path
+		if err := checkCmd.Run(); err == nil {
+			// Branch already exists; reuse it instead of creating a new one
+			createBranch = false
+		} else {
+			// If the command failed for reasons other than "not found", surface the error
+			if _, ok := err.(*exec.ExitError); !ok {
+				return fmt.Errorf("failed to check branch existence: %w", err)
+			}
+		}
+	}
+
 	args := []string{"worktree", "add"}
 	if createBranch {
 		args = append(args, "-b", branch)

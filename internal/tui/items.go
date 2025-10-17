@@ -37,6 +37,23 @@ func (i worktreeItem) FilterValue() string {
 	return i.path
 }
 
+// branchItem represents a branch without an associated worktree
+type branchItem struct {
+	name string
+}
+
+func (i branchItem) Title() string {
+	return i.name
+}
+
+func (i branchItem) Description() string {
+	return ""
+}
+
+func (i branchItem) FilterValue() string {
+	return i.name
+}
+
 // tmuxItem represents a tmux session in the list
 type tmuxItem struct {
 	name     string

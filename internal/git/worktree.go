@@ -90,6 +90,47 @@ func (wm *WorktreeManager) Add(path, branch string, createBranch bool) error {
 	return nil
 }
 
+// ListAvailableBranches returns local branches that do not currently have an associated worktree
+func (wm *WorktreeManager) ListAvailableBranches() ([]string, error) {
+	worktrees, err := wm.List()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list worktrees: %w", err)
+	}
+
+	inUse := make(map[string]struct{}, len(worktrees))
+	for _, wt := range worktrees {
+		if wt.Branch != "" {
+			inUse[wt.Branch] = struct{}{}
+		}
+	}
+
+	cmd := exec.Command("git", "for-each-ref", "--format=%(refname:short)", "refs/heads")
+	cmd.Dir = wm.repo.path
+
+	output, err := cmd.Output()
+	if err != nil {
+		return nil, fmt.Errorf("failed to list branches: %w", err)
+	}
+
+	scanner := bufio.NewScanner(bytes.NewReader(output))
+	var branches []string
+	for scanner.Scan() {
+		name := strings.TrimSpace(scanner.Text())
+		if name == "" {
+			continue
+		}
+		if _, used := inUse[name]; used {
+			continue
+		}
+		branches = append(branches, name)
+	}
+	if err := scanner.Err(); err != nil {
+		return nil, fmt.Errorf("failed to parse branch list: %w", err)
+	}
+
+	return branches, nil
+}
+
 // Remove removes a worktree by path
 // If deleteBranch is true, also deletes the associated branch (unless it's a protected branch like main/master)
 func (wm *WorktreeManager) Remove(path string, force bool, deleteBranch bool) error {

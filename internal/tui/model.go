@@ -24,6 +24,7 @@ type ViewMode int
 const (
 	ViewWorktrees ViewMode = iota
 	ViewCreateWorktree
+	ViewSelectBranch
 )
 
 // Model represents the main TUI model
@@ -31,9 +32,10 @@ type Model struct {
 	worktreeManager *git.WorktreeManager
 	tmuxManager     *tmux.Manager
 	config          *config.Config
-	mode         ViewMode
-	worktreeList list.Model
-	branchInput  textinput.Model
+	mode            ViewMode
+	worktreeList    list.Model
+	branchList      list.Model
+	branchInput     textinput.Model
 	width           int
 	height          int
 	keyMap          keyMap
@@ -90,6 +92,12 @@ func New(wm *git.WorktreeManager, tm *tmux.Manager, cfg *config.Config) Model {
 	worktreeList.SetShowStatusBar(false)
 	worktreeList.SetFilteringEnabled(false)
 
+	// Create branch list for existing branches
+	branchList := list.New([]list.Item{}, list.NewDefaultDelegate(), 0, 0)
+	branchList.Title = "Available Branches"
+	branchList.SetShowStatusBar(false)
+	branchList.SetFilteringEnabled(false)
+
 	// Create text input for branch name
 	ti := textinput.New()
 	ti.Placeholder = "feature/my-branch"
@@ -103,6 +111,7 @@ func New(wm *git.WorktreeManager, tm *tmux.Manager, cfg *config.Config) Model {
 		config:          cfg,
 		mode:            ViewWorktrees,
 		worktreeList:    worktreeList,
+		branchList:      branchList,
 		branchInput:     ti,
 		keyMap:          defaultKeyMap,
 	}
@@ -126,6 +135,12 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.branchInput.SetValue("")
 				m.err = nil
 				return m, nil
+			case tea.KeyTab:
+				// Switch to branch selection view
+				m.mode = ViewSelectBranch
+				m.branchInput.Blur()
+				m.err = nil
+				return m, m.loadBranches
 			case tea.KeyEnter:
 				// Create worktree
 				return m, m.handleCreateWorktree()
@@ -135,6 +150,35 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				m.branchInput, cmd = m.branchInput.Update(msg)
 				return m, cmd
 			}
+		}
+
+		if m.mode == ViewSelectBranch {
+			switch msg.Type {
+			case tea.KeyEsc, tea.KeyCtrlC, tea.KeyTab:
+				// Return to manual entry
+				m.mode = ViewCreateWorktree
+				m.branchInput.Focus()
+				m.err = nil
+				return m, nil
+			case tea.KeyEnter:
+				// Use selected branch to create worktree
+				selected := m.branchList.SelectedItem()
+				if selected == nil {
+					return m, nil
+				}
+				item, ok := selected.(branchItem)
+				if !ok {
+					return m, nil
+				}
+				m.branchInput.SetValue(item.name)
+				m.branchInput.Focus()
+				m.mode = ViewCreateWorktree
+				return m, m.handleCreateWorktree()
+			}
+
+			var cmd tea.Cmd
+			m.branchList, cmd = m.branchList.Update(msg)
+			return m, cmd
 		}
 
 		// Normal mode key handling
@@ -151,7 +195,7 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.branchInput.SetValue("")
 			m.branchInput.Focus()
 			m.err = nil
-			return m, nil
+			return m, m.loadBranches
 
 		case key.Matches(msg, m.keyMap.Delete):
 			return m, m.handleDelete()
@@ -161,10 +205,18 @@ func (m Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.width = msg.Width
 		m.height = msg.Height
 		m.worktreeList.SetSize(msg.Width, msg.Height-4)
+		m.branchList.SetSize(msg.Width, msg.Height-4)
 		return m, nil
 
 	case worktreesLoadedMsg:
 		m.worktreeList.SetItems(msg.items)
+		return m, nil
+
+	case branchesLoadedMsg:
+		m.branchList.SetItems(msg.items)
+		if len(msg.items) > 0 {
+			m.branchList.Select(0)
+		}
 		return m, nil
 
 	case errMsg:
@@ -196,7 +248,8 @@ func (m Model) View() string {
 			Render(fmt.Sprintf("Error: %v\n\nPress q to quit", m.err))
 	}
 
-	if m.mode == ViewCreateWorktree {
+	switch m.mode {
+	case ViewCreateWorktree:
 		// Create worktree view
 		titleStyle := lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Color("6"))
 		title := titleStyle.Render("Create New Worktree\n\n")
@@ -205,10 +258,19 @@ func (m Model) View() string {
 		input := m.branchInput.View()
 
 		helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
-		help := helpStyle.Render("\nenter: create • esc: cancel")
+		help := helpStyle.Render("\nenter: create • esc: cancel • tab: choose existing branch")
 
 		return title + label + input + help
+	case ViewSelectBranch:
+		content := m.branchList.View()
+
+		helpStyle := lipgloss.NewStyle().Foreground(lipgloss.Color("241"))
+		help := helpStyle.Render("\nenter: create • esc/tab: back")
+
+		return content + help
 	}
+
+	// default to worktree list view
 
 	// Worktree list view
 	content := m.worktreeList.View()
@@ -222,6 +284,10 @@ func (m Model) View() string {
 
 // Message types
 type worktreesLoadedMsg struct {
+	items []list.Item
+}
+
+type branchesLoadedMsg struct {
 	items []list.Item
 }
 
@@ -249,6 +315,20 @@ func (m Model) loadWorktrees() tea.Msg {
 	}
 
 	return worktreesLoadedMsg{items}
+}
+
+func (m Model) loadBranches() tea.Msg {
+	branches, err := m.worktreeManager.ListAvailableBranches()
+	if err != nil {
+		return errMsg{err}
+	}
+
+	items := make([]list.Item, len(branches))
+	for i, name := range branches {
+		items[i] = branchItem{name: name}
+	}
+
+	return branchesLoadedMsg{items}
 }
 
 func (m Model) handleDelete() tea.Cmd {

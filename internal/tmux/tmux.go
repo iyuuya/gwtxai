@@ -3,6 +3,7 @@ package tmux
 import (
 	"bytes"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -33,8 +34,9 @@ func (m *Manager) IsTmuxAvailable() bool {
 
 // IsInsideTmux checks if the current process is running inside tmux
 func (m *Manager) IsInsideTmux() bool {
-	cmd := exec.Command("tmux", "display-message", "-p", "#{session_name}")
-	return cmd.Run() == nil
+	// Check if $TMUX environment variable is set
+	// This is the most reliable way to detect if we're inside tmux
+	return os.Getenv("TMUX") != ""
 }
 
 // ListSessions returns all tmux sessions

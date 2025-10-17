@@ -406,7 +406,13 @@ func (m Model) handleEnter() tea.Cmd {
 	}
 
 	// Attach to session using tea.ExecProcess
-	c := exec.Command("tmux", "attach-session", "-t", sessionName)
+	// Use switch-client if already inside tmux, otherwise use attach-session
+	var c *exec.Cmd
+	if m.tmuxManager.IsInsideTmux() {
+		c = exec.Command("tmux", "switch-client", "-t", sessionName)
+	} else {
+		c = exec.Command("tmux", "attach-session", "-t", sessionName)
+	}
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		if err != nil {
 			return errMsg{fmt.Errorf("failed to attach to session: %w", err)}
@@ -470,7 +476,13 @@ func (m Model) attachToWorktree(worktreePath string) tea.Cmd {
 	}
 
 	// Attach to session using tea.ExecProcess
-	c := exec.Command("tmux", "attach-session", "-t", sessionName)
+	// Use switch-client if already inside tmux, otherwise use attach-session
+	var c *exec.Cmd
+	if m.tmuxManager.IsInsideTmux() {
+		c = exec.Command("tmux", "switch-client", "-t", sessionName)
+	} else {
+		c = exec.Command("tmux", "attach-session", "-t", sessionName)
+	}
 	return tea.ExecProcess(c, func(err error) tea.Msg {
 		if err != nil {
 			return errMsg{fmt.Errorf("failed to attach to session: %w", err)}
